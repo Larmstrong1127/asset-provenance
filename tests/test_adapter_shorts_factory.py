@@ -20,7 +20,7 @@ from asset_provenance.registry import Registry
 @pytest.fixture
 def sf_tree(tmp_path: Path) -> Path:
     root = tmp_path / "shorts-factory"
-    persona = root / "output" / "personas" / "raven_vance"
+    persona = root / "output" / "personas" / "lead_character"
     (persona / "motion").mkdir(parents=True)
     (persona / "posts" / "day1").mkdir(parents=True)
     (root / "review").mkdir(parents=True)
@@ -30,9 +30,9 @@ def sf_tree(tmp_path: Path) -> Path:
     still.write_bytes(b"still-bytes")
     (persona / "00_canonical.json").write_text(
         json.dumps({
-            "slug": "raven_vance",
+            "slug": "lead_character",
             "scene": "head and shoulders reference portrait",
-            "prompt": "Raven Vance, a 25-year-old woman, dim moody phone-camera realism",
+            "prompt": "Lead Character, portrait, dim moody phone-camera realism",
             "seed": 660913,
             "outfit_index": 0,
             "face_block_sha256": "190cb84f",
@@ -48,7 +48,7 @@ def sf_tree(tmp_path: Path) -> Path:
     (persona / "posts" / "day1" / "01.jpg").write_bytes(b"post-bytes")
     (persona / "posts" / "day1" / "manifest.json").write_text(
         json.dumps({
-            "slug": "raven_vance",
+            "slug": "lead_character",
             "carousel": "day1",
             "created": "2026-07-25T14:09:34",
             "files": [{
@@ -114,9 +114,9 @@ def test_ingest_is_read_only(reg: Registry, sf_tree: Path) -> None:
 def test_persona_sidecar_yields_real_prompt_and_seed(reg: Registry, sf_tree: Path) -> None:
     ingest_shorts_factory(reg, sf_tree)
     (asset,) = reg.query(seed=660913)
-    assert asset.prompt is not None and "Raven Vance" in asset.prompt
+    assert asset.prompt is not None and "Lead Character" in asset.prompt
     assert asset.metadata_source == "sidecar:persona_render"
-    assert asset.extra["slug"] == "raven_vance"
+    assert asset.extra["slug"] == "lead_character"
     # Never invented: shorts-factory does not persist these per file.
     assert asset.model is None
     assert asset.steps is None

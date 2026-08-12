@@ -29,7 +29,7 @@ def populated(reg: Registry, media) -> tuple[Registry, str, str, str]:
             checkpoint="flux1-dev-nf4",
             duration_s=43.2,
             created_at="2026-08-11T02:00:00+00:00",
-            extra={"lora": "raven_face_v3"},
+            extra={"lora": "character_face_v3"},
         ),
         metadata_source="test",
     ).hash
@@ -66,7 +66,7 @@ def test_generation_metadata_survives_the_round_trip(populated, tmp_path: Path) 
     assert custom["seed"] == 660913
     assert custom["backend"] == "flux-dev"
     assert custom["checkpoint"] == "flux1-dev-nf4"
-    assert custom["extra"]["lora"] == "raven_face_v3"
+    assert custom["extra"]["lora"] == "character_face_v3"
 
     attrs = records[src]["attributes"]
     assert attrs["model"] == "black-forest-labs/FLUX.1-dev"

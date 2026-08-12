@@ -59,7 +59,7 @@ apr register plate.png \
   --negative-prompt "text, watermark" \
   --seed 660913 --steps 28 --cfg 3.5 \
   --checkpoint flux1-dev-nf4 --duration 43.2 \
-  --extra lora=raven_face_v3
+  --extra lora=character_face_v3
 ```
 
 ```
@@ -129,17 +129,17 @@ A real prim from that stage:
 ```usda
 def Scope "asset_e9fcae064a9a5a20" (
     assetInfo = {
-        string identifier = "...\output\personas\raven_vance\07_portrait.png"
+        string identifier = "...\output\characters\lead_01\07_portrait.png"
         string version = "e9fcae064a9a5a2027da5e19580ff74df4761ad38bb5046f930183f64e0e74fa"
     }
     customData = {
         string createdAt = "2026-08-03T12:50:21+00:00"
         string hash = "e9fcae064a9a5a20..."
         string mediaType = "image"
-        string metadataSource = "sidecar:persona_render"
-        string prompt = "Raven Vance, a 25-year-old American woman ..."
+        string metadataSource = "sidecar:character_render"
+        string prompt = "portrait of the lead character, studio lighting ..."
         int seed = 660913
-        dictionary extra = { string slug = "raven_vance" ... }
+        dictionary extra = { string slug = "lead_01" ... }
     }
 )
 ```
@@ -167,7 +167,7 @@ Actually executed against the exported stage:
 
 ```
 stage opened OK, prims under /Provenance: 1791
-walked back 2 hops in USD to: ...\output\personas\raven_vance\07_portrait.png
+walked back 2 hops in USD to: ...\output\characters\lead_01\07_portrait.png
 seed at origin: 660913
 ```
 
@@ -182,7 +182,7 @@ entire, unedited output of the run:
 ```
 $ apr --db provenance.db ingest-shorts-factory D:/ClaudeProjects/shorts-factory
 
-  phase: persona stills (same-stem sidecars)
+  phase: character stills (same-stem sidecars)
   phase: post carousels (manifest.json declared lineage)
   phase: motion clips (filename-convention lineage)
   phase: review videos (publish sidecars + cost log)
@@ -266,9 +266,9 @@ from, in descending order of confidence:
 | --- | --- | --- |
 | `sidecar:review_publish` | 874 | publish sidecar (theme, voice, title); no generation params |
 | `convention:review_poster` | 750 | inferred from filename pairing, not recorded |
-| `sidecar:persona_render` | 60 | **real recorded prompt + seed** |
-| `manifest:persona_still_post` | 36 | manifest declaring an explicit source file |
-| `convention:persona_motion` | 30 | inferred from `_raw`/`_loop`/`_master` naming |
+| `sidecar:character_render` | 60 | **real recorded prompt + seed** |
+| `manifest:character_still_post` | 36 | manifest declaring an explicit source file |
+| `convention:character_motion` | 30 | inferred from `_raw`/`_loop`/`_master` naming |
 | `path:branding` | 29 | media with no metadata on disk at all |
 | `path:post_manifest_source` | 12 | discovered as another asset's declared source |
 

@@ -77,7 +77,7 @@ def test_generation_metadata_round_trips(reg: Registry, media) -> None:
         checkpoint="flux1-dev-nf4",
         duration_s=43.2,
         created_at="2026-08-11T02:00:00+00:00",
-        extra={"lora": "raven_face_v3", "quantize": "nf4"},
+        extra={"lora": "character_face_v3", "quantize": "nf4"},
     )
     result = reg.register(media("shot.png"), meta, metadata_source="test")
     asset = reg.get(result.hash)
@@ -85,7 +85,7 @@ def test_generation_metadata_round_trips(reg: Registry, media) -> None:
     assert asset.model == "black-forest-labs/FLUX.1-dev"
     assert asset.seed == 660913
     assert asset.cfg == pytest.approx(3.5)
-    assert asset.extra["lora"] == "raven_face_v3"
+    assert asset.extra["lora"] == "character_face_v3"
     assert asset.metadata_source == "test"
 
 
