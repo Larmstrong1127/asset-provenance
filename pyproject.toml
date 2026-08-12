@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asset-provenance"
+version = "0.1.0"
+description = "Content-addressed provenance registry for AI-generated media, with OpenUSD export"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.13"
+dependencies = ["usd-core>=25.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+
+[project.scripts]
+apr = "asset_provenance.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["asset_provenance*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "RUF"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["asset_provenance"]
+
+[[tool.mypy.overrides]]
+module = "pxr.*"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

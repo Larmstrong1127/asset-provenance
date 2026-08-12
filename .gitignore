@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Registry databases -- never commit
+*.db
+*.sqlite
+*.sqlite3
+
+# Exported stages and ingested media
+*.usda
+*.usdc
+*.usd
+media/
+ingest/
