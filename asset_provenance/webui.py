@@ -223,7 +223,7 @@ function detail(a) {
 function graph(g) {
   if (g.nodes.length < 2)
     return `<h2>Lineage</h2><p class="empty">No recorded derivations.</p>`;
-  const COL = 190, ROW = 46, W = 150, H = 30;
+  const COL = 235, ROW = 50, W = 150, H = 32;
   const rows = {};
   const pos = {};
   for (const n of g.nodes) {
@@ -239,7 +239,7 @@ function graph(g) {
     return `<path class="edge" marker-end="url(#arrow)"
       d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"></path>
       <text class="edge-label" x="${mx}" y="${(y1 + y2) / 2 - 4}"
-        text-anchor="middle">${esc(e.transform)}</text>`;
+        text-anchor="middle">${esc(e.transform.slice(0, 20))}</text>`;
   }).join("");
   const nodes = g.nodes.map(n => `<g class="node ${n.is_focus ? "focus" : ""}"
       data-hash="${n.hash}" transform="translate(${pos[n.hash].x},${pos[n.hash].y})">
@@ -248,12 +248,12 @@ function graph(g) {
       <text x="8" y="24" class="edge-label">${esc(n.media_type)} ·
         ${esc(n.short.slice(0, 8))}</text>
     </g>`).join("");
-  return `<h2>Lineage (click to navigate)</h2>
+  return `<section id="lineage"><h2>Lineage (click to navigate)</h2>
     <div style="overflow:auto"><svg width="${width}" height="${height}"
       viewBox="0 0 ${width} ${height}">
       <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6"
         markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#47506a"/></marker></defs>
-      ${edges}${nodes}</svg></div>`;
+      ${edges}${nodes}</svg></div></section>`;
 }
 
 let timer;
