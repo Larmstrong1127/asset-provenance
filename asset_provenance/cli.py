@@ -5,12 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from asset_provenance.adapters.shorts_factory import ingest_shorts_factory
+from asset_provenance.browse import DEFAULT_PORT, serve
+from asset_provenance.demo import build as build_demo
 from asset_provenance.errors import ProvenanceError
 from asset_provenance.models import Asset, GenerationMeta
 from asset_provenance.registry import Registry
@@ -271,6 +274,35 @@ def cmd_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_browse(args: argparse.Namespace) -> int:
+    db_path = Path(args.db)
+    if not db_path.is_file():
+        raise SystemExit(f"no registry at {db_path} -- run `apr init` or `apr demo` first")
+    cache = Path(args.thumb_cache) if args.thumb_cache else db_path.with_suffix(".thumbs")
+    serve(db_path, cache, port=args.port, open_browser=not args.no_open)
+    return 0
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    root = Path(args.dir) if args.dir else Path(tempfile.mkdtemp(prefix="apr-demo-"))
+    root.mkdir(parents=True, exist_ok=True)
+    result = build_demo(root)
+    print(f"demo registry: {result.db_path}")
+    print(f"demo media:    {result.media_dir}")
+    print(f"{result.assets} assets, {result.derivations} derivations -- all generated just now")
+    print("(neutral placeholder images; nothing here comes from any real pipeline)")
+    if args.no_serve:
+        print(f"\nbrowse it with:  apr --db {result.db_path} browse")
+        return 0
+    serve(
+        result.db_path,
+        root / "thumbs",
+        port=args.port,
+        open_browser=not args.no_open,
+    )
+    return 0
+
+
 def cmd_c2pa(args: argparse.Namespace) -> int:
     started = time.perf_counter()
     with Registry.open(args.db) as reg:
@@ -382,6 +414,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_stats = sub.add_parser("stats", help="summarise the registry")
     p_stats.set_defaults(func=cmd_stats)
+
+    p_browse = sub.add_parser("browse", help="open the local asset browser (127.0.0.1, no auth)")
+    p_browse.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_browse.add_argument("--no-open", action="store_true", help="do not launch a browser")
+    p_browse.add_argument("--thumb-cache", help="where video poster frames are cached")
+    p_browse.set_defaults(func=cmd_browse)
+
+    p_demo = sub.add_parser(
+        "demo", help="build a throwaway registry of generated placeholder art and browse it"
+    )
+    p_demo.add_argument("--dir", help="where to build it (default: a temp directory)")
+    p_demo.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_demo.add_argument("--no-open", action="store_true")
+    p_demo.add_argument("--no-serve", action="store_true", help="build it and exit")
+    p_demo.set_defaults(func=cmd_demo)
 
     p_c2pa = sub.add_parser(
         "c2pa", help="re-read embedded C2PA manifests for registered assets (no verification)"
