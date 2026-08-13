@@ -53,14 +53,35 @@ class Asset:
     created_at: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
+    # Read off the file's own embedded Content Credentials. ``c2pa_present`` is
+    # None when the file was never scanned -- a different fact from False,
+    # "scanned, no manifest". ``c2pa_signature_validated`` is always None; this
+    # project reads manifests and does not verify them. See
+    # :mod:`asset_provenance.c2pa`.
+    c2pa_present: bool | None = None
+    c2pa_claim_generator: str | None = None
+    c2pa_producer: str | None = None
+    c2pa_assertions: list[str] = field(default_factory=list)
+    c2pa_signature_present: bool | None = None
+    c2pa_signature_validated: bool | None = None
+    c2pa_error: str | None = None
+
     @property
     def short(self) -> str:
         """First 12 hex characters of the hash, for human-facing output."""
         return self.hash[:12]
 
+    @staticmethod
+    def _opt_bool(value: Any) -> bool | None:
+        return None if value is None else bool(value)
+
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Asset:
         parsed: dict[str, Any] = json.loads(row["extra"])
+        raw_assertions = row["c2pa_assertions"]
+        assertions: list[str] = (
+            [str(a) for a in json.loads(raw_assertions)] if raw_assertions else []
+        )
         return cls(
             hash=row["hash"],
             path=row["path"],
@@ -80,6 +101,13 @@ class Asset:
             duration_s=row["duration_s"],
             created_at=row["created_at"],
             extra=parsed,
+            c2pa_present=cls._opt_bool(row["c2pa_present"]),
+            c2pa_claim_generator=row["c2pa_claim_generator"],
+            c2pa_producer=row["c2pa_producer"],
+            c2pa_assertions=assertions,
+            c2pa_signature_present=cls._opt_bool(row["c2pa_signature_present"]),
+            c2pa_signature_validated=cls._opt_bool(row["c2pa_signature_validated"]),
+            c2pa_error=row["c2pa_error"],
         )
 
 

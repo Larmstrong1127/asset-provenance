@@ -94,6 +94,26 @@ def cmd_derive(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_c2pa(asset: Asset) -> None:
+    """Content Credentials block, phrased so it cannot be read as a verification."""
+    if asset.c2pa_present is None:
+        print("c2pa            not scanned")
+        return
+    if not asset.c2pa_present:
+        detail = f" ({asset.c2pa_error})" if asset.c2pa_error else ""
+        print(f"c2pa            no manifest found{detail}")
+        return
+    print("c2pa            manifest present (READ, NOT VERIFIED)")
+    if asset.c2pa_claim_generator:
+        print(f"  claim generator  {asset.c2pa_claim_generator}")
+    if asset.c2pa_producer:
+        print(f"  producer         {asset.c2pa_producer}")
+    if asset.c2pa_assertions:
+        print(f"  assertions       {', '.join(asset.c2pa_assertions)}")
+    print(f"  signature        {'present' if asset.c2pa_signature_present else 'absent'}")
+    print("  signature valid  unknown (no cryptographic validation is performed)")
+
+
 def cmd_show(args: argparse.Namespace) -> int:
     with Registry.open(args.db) as reg:
         asset = reg.require(args.hash)
@@ -120,6 +140,15 @@ def cmd_show(args: argparse.Namespace) -> int:
             "registered_at": asset.registered_at,
             "metadata_source": asset.metadata_source,
             "extra": asset.extra,
+            "c2pa": {
+                "present": asset.c2pa_present,
+                "claim_generator": asset.c2pa_claim_generator,
+                "producer": asset.c2pa_producer,
+                "assertions": asset.c2pa_assertions,
+                "signature_present": asset.c2pa_signature_present,
+                "signature_validated": asset.c2pa_signature_validated,
+                "error": asset.c2pa_error,
+            },
             "parents": [{"hash": p.parent_hash, "transform": p.transform} for p in parents],
             "children": [{"hash": c.child_hash, "transform": c.transform} for c in children],
         }, indent=2, ensure_ascii=False))
@@ -146,6 +175,7 @@ def cmd_show(args: argparse.Namespace) -> int:
         print("extra")
         for key in sorted(asset.extra):
             print(f"  {key} = {asset.extra[key]}")
+    _print_c2pa(asset)
     if parents:
         print("derived from")
         for p in parents:
@@ -230,7 +260,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
         counts = reg.counts()
         print(f"assets       {counts['assets']}")
         print(f"derivations  {counts['derivations']}")
-        for column in ("media_type", "metadata_source", "model"):
+        for column in ("media_type", "metadata_source", "model", "c2pa_claim_generator"):
             rows = reg.counts_by(column)
             print(f"\nby {column}:")
             for key, count in rows[:12]:
@@ -238,6 +268,26 @@ def cmd_stats(args: argparse.Namespace) -> int:
     db_file = Path(args.db)
     if db_file.is_file():
         print(f"\ndatabase     {_human_bytes(db_file.stat().st_size)}  ({db_file})")
+    return 0
+
+
+def cmd_c2pa(args: argparse.Namespace) -> int:
+    started = time.perf_counter()
+    with Registry.open(args.db) as reg:
+        tally = reg.rescan_c2pa(only_unscanned=args.only_unscanned)
+        generators = reg.counts_by("c2pa_claim_generator")
+    elapsed = time.perf_counter() - started
+    print(f"files scanned    {tally['scanned']}")
+    print(f"with a manifest  {tally['with_manifest']}")
+    print(f"unreadable       {tally['errors']}")
+    print(f"file missing     {tally['missing']}")
+    print(f"wall clock       {elapsed:.1f}s")
+    named = [(k, c) for k, c in generators if k != "(none)"]
+    if named:
+        print("\nclaim generators:")
+        for key, count in named:
+            print(f"  {count:6d}  {key}")
+    print("\nNo signature was verified. Manifests are read, never validated.")
     return 0
 
 
@@ -332,6 +382,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_stats = sub.add_parser("stats", help="summarise the registry")
     p_stats.set_defaults(func=cmd_stats)
+
+    p_c2pa = sub.add_parser(
+        "c2pa", help="re-read embedded C2PA manifests for registered assets (no verification)"
+    )
+    p_c2pa.add_argument(
+        "--only-unscanned", action="store_true", help="skip assets already scanned"
+    )
+    p_c2pa.set_defaults(func=cmd_c2pa)
 
     p_ing = sub.add_parser("ingest-shorts-factory", help="ingest a shorts-factory tree (read-only)")
     p_ing.add_argument("root")

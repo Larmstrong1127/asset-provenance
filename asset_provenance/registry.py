@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
 
+from asset_provenance.c2pa import C2PAInfo
+from asset_provenance.c2pa import detect as detect_c2pa
 from asset_provenance.errors import (
     AmbiguousHashError,
     CycleError,
@@ -18,13 +20,33 @@ from asset_provenance.errors import (
 )
 from asset_provenance.hashing import classify_media, hash_file
 from asset_provenance.models import Asset, Derivation, GenerationMeta, RegisterResult
-from asset_provenance.schema import SCHEMA_SQL, SCHEMA_VERSION
+from asset_provenance.schema import SCHEMA_SQL, migrate
 
 MIN_PREFIX_LEN = 6
 
 
 def _utcnow() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _c2pa_params(info: C2PAInfo | None) -> tuple[object, ...]:
+    """C2PA column values for one asset, in schema order.
+
+    ``None`` for the whole tuple when the file was not scanned, which is how a
+    never-scanned asset stays distinguishable from one scanned and found bare.
+    ``signature_validated`` is always None -- see :mod:`asset_provenance.c2pa`.
+    """
+    if info is None:
+        return (None,) * 7
+    return (
+        int(info.present),
+        info.claim_generator,
+        info.producer,
+        info.assertions_json(),
+        int(info.signature_present),
+        None,
+        info.error,
+    )
 
 
 class Registry:
@@ -47,11 +69,7 @@ class Registry:
         conn = sqlite3.connect(str(db_path))
         conn.row_factory = sqlite3.Row
         conn.executescript(SCHEMA_SQL)
-        conn.execute(
-            "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
-            (str(SCHEMA_VERSION),),
-        )
-        conn.commit()
+        migrate(conn)
         return cls(conn)
 
     def close(self) -> None:
@@ -75,12 +93,17 @@ class Registry:
         path: Path,
         meta: GenerationMeta | None = None,
         metadata_source: str = "cli",
+        scan_c2pa: bool = True,
     ) -> RegisterResult:
         """Register a media file by content hash.
 
         Idempotent: registering identical bytes a second time makes no change and
         returns a result with ``created=False``. Identity is the bytes, so the
         same image copied to a new path is recognised as the asset already known.
+
+        Unless ``scan_c2pa`` is False, the file's own bytes are also read for an
+        embedded C2PA manifest, so what the *file* says about its origin is
+        recorded alongside what the *pipeline* said.
         """
         resolved = path.expanduser().resolve()
         if not resolved.is_file():
@@ -92,14 +115,18 @@ class Registry:
             return RegisterResult(hash=digest, created=False, asset=existing)
 
         meta = meta or GenerationMeta()
+        credentials = detect_c2pa(resolved) if scan_c2pa else None
         self._conn.execute(
             """
             INSERT INTO assets (
                 hash, path, size_bytes, media_type,
                 backend, model, prompt, negative_prompt, seed, sampler,
                 steps, cfg, checkpoint, duration_s, created_at,
-                registered_at, metadata_source, extra
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                registered_at, metadata_source, extra,
+                c2pa_present, c2pa_claim_generator, c2pa_producer, c2pa_assertions,
+                c2pa_signature_present, c2pa_signature_validated, c2pa_error
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                      ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 digest,
@@ -120,12 +147,50 @@ class Registry:
                 _utcnow(),
                 metadata_source,
                 json.dumps(meta.extra, ensure_ascii=False, sort_keys=True),
+                *_c2pa_params(credentials),
             ),
         )
         self._conn.commit()
         asset = self.get(digest)
         assert asset is not None
         return RegisterResult(hash=digest, created=True, asset=asset)
+
+    def rescan_c2pa(self, *, only_unscanned: bool = False) -> dict[str, int]:
+        """Re-read embedded Content Credentials for assets already registered.
+
+        This is the migration path for a registry ingested before C2PA reading
+        existed: the recorded paths are re-opened and re-read. Files that have
+        moved or been deleted are counted as ``missing`` and left untouched
+        rather than being recorded as manifest-free, because "the file is gone"
+        and "the file has no manifest" are different facts.
+        """
+        sql = "SELECT hash, path FROM assets"
+        if only_unscanned:
+            sql += " WHERE c2pa_present IS NULL"
+        rows = self._conn.execute(sql).fetchall()
+
+        tally = {"scanned": 0, "with_manifest": 0, "errors": 0, "missing": 0}
+        for row in rows:
+            path = Path(str(row["path"]))
+            if not path.is_file():
+                tally["missing"] += 1
+                continue
+            info = detect_c2pa(path)
+            tally["scanned"] += 1
+            tally["with_manifest"] += int(info.present)
+            tally["errors"] += int(info.error is not None)
+            self._conn.execute(
+                """
+                UPDATE assets SET
+                    c2pa_present = ?, c2pa_claim_generator = ?, c2pa_producer = ?,
+                    c2pa_assertions = ?, c2pa_signature_present = ?,
+                    c2pa_signature_validated = ?, c2pa_error = ?
+                WHERE hash = ?
+                """,
+                (*_c2pa_params(info), row["hash"]),
+            )
+        self._conn.commit()
+        return tally
 
     # ---------------------------------------------------------------- lookup
 
@@ -268,7 +333,10 @@ class Registry:
         media_type: str | None = None,
         since: str | None = None,
         until: str | None = None,
+        has_c2pa: bool | None = None,
+        text: str | None = None,
         limit: int | None = None,
+        offset: int | None = None,
     ) -> list[Asset]:
         """Filter assets. All supplied criteria are ANDed together.
 
@@ -300,6 +368,21 @@ class Registry:
         if until is not None:
             clauses.append("COALESCE(created_at, registered_at) <= ?")
             params.append(until)
+        if has_c2pa is not None:
+            # Never-scanned assets (NULL) are excluded from both sides on
+            # purpose: absence of a scan is not evidence of absence.
+            clauses.append("c2pa_present = ?")
+            params.append(int(has_c2pa))
+        if text is not None and text.strip():
+            # The browser's one search box: the fields an artist would type into
+            # it, ORed. Filename is included because that is what artists know.
+            needle = text.strip()
+            columns = ("prompt", "model", "backend", "checkpoint", "path", "hash", "sampler")
+            ored = " OR ".join(
+                f"({c} IS NOT NULL AND lower({c}) LIKE '%' || lower(?) || '%')" for c in columns
+            )
+            clauses.append(f"({ored})")
+            params.extend([needle] * len(columns))
 
         sql = "SELECT * FROM assets"
         if clauses:
@@ -308,6 +391,11 @@ class Registry:
         if limit is not None:
             sql += " LIMIT ?"
             params.append(limit)
+        if offset is not None:
+            if limit is None:  # SQLite requires a LIMIT before an OFFSET.
+                sql += " LIMIT -1"
+            sql += " OFFSET ?"
+            params.append(offset)
 
         rows = self._conn.execute(sql, params).fetchall()
         return [Asset.from_row(r) for r in rows]
@@ -332,7 +420,13 @@ class Registry:
 
     def counts_by(self, column: str) -> list[tuple[str, int]]:
         """Grouped counts for one of a small allowlist of columns."""
-        allowed: Sequence[str] = ("model", "backend", "media_type", "metadata_source")
+        allowed: Sequence[str] = (
+            "model",
+            "backend",
+            "media_type",
+            "metadata_source",
+            "c2pa_claim_generator",
+        )
         if column not in allowed:
             raise ValueError(f"column must be one of {allowed}")
         rows = self._conn.execute(

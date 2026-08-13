@@ -82,6 +82,23 @@ def _custom_data(asset: Asset) -> dict[str, Any]:
         "createdAt": asset.created_at,
     }
     data.update({k: v for k, v in optional.items() if v is not None})
+    if asset.c2pa_present is not None:
+        # Deliberately verbose. A TD reading this stage in usdview must not have
+        # to guess that "validated" was never attempted rather than failed.
+        credentials: dict[str, Any] = {
+            "present": asset.c2pa_present,
+            "signaturePresent": bool(asset.c2pa_signature_present),
+            "signatureValidated": "not-attempted",
+        }
+        if asset.c2pa_claim_generator:
+            credentials["claimGenerator"] = asset.c2pa_claim_generator
+        if asset.c2pa_producer:
+            credentials["producer"] = asset.c2pa_producer
+        if asset.c2pa_assertions:
+            credentials["assertions"] = list(asset.c2pa_assertions)
+        if asset.c2pa_error:
+            credentials["error"] = asset.c2pa_error
+        data["c2pa"] = credentials
     if asset.extra:
         # Coerce to strings: extra is free-form and USD dictionaries are typed.
         data["extra"] = {str(k): str(v) for k, v in asset.extra.items()}
