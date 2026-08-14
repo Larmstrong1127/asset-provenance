@@ -51,8 +51,8 @@ def test_gradient_is_actually_a_gradient(tmp_path: Path) -> None:
 def test_build_produces_a_browsable_registry_with_lineage(tmp_path: Path) -> None:
     result = build(tmp_path)
     assert result.db_path.is_file()
-    assert result.assets == len(PALETTE) * 3 + 1
-    assert result.derivations == len(PALETTE) * 2 + 3
+    assert result.assets == len(PALETTE) * 3 + 2
+    assert result.derivations == len(PALETTE) * 2 + 6
 
     with Registry.open(result.db_path) as registry:
         composite = next(a for a in registry.all_assets() if a.metadata_source == "demo:composite")

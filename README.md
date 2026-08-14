@@ -56,7 +56,7 @@ yet](#what-this-does-not-do-yet) rather than described as if it worked.
 
 | Gate | Result |
 | --- | --- |
-| `pytest` | 134 passed |
+| `pytest` | 144 passed |
 | `ruff check` | clean |
 | `mypy --strict` | clean, 14 source files |
 | OpenUSD backend | real `pxr` API via `usd-core` 26.8 (cp313 wheel installed) |
@@ -206,6 +206,26 @@ stage opened OK, prims under /Provenance: 1791
 walked back 2 hops in USD to: ...\output\characters\lead_01\07_portrait.png
 seed at origin: 660913
 ```
+
+**7. Group takes as USD variantSets** — record that two assets are versions of
+the same deliverable, and the export turns the group into a native USD
+variantSet instead of a naming convention:
+
+```bash
+apr version set hero_shot v1 3f9a2c…
+apr version set hero_shot v2 9551db…
+apr export-usd stage.usda
+```
+
+The stage gains a `/Provenance/versions/hero_shot` prim whose `version`
+variantSet has variants `v1` and `v2`; each variant carries a
+`provenance:asset` relationship to the corresponding asset prim, so switching
+takes in usdview (or with `SetVariantSelection`) is stock USD machinery. The
+default selection is the last version name in sorted order. A registry with no
+version sets produces a byte-identical stage to what pre-version exports wrote
+(verified by re-exporting the same demo registry across the change:
+`sha256 606267dd…` both times), and old registry files migrate additively on
+open — the new table is created, nothing is rewritten.
 
 ---
 
@@ -549,7 +569,9 @@ apr [--db PATH] <command>
 | `show HASH [--json]` | one asset, its metadata, and its immediate parents/children |
 | `lineage HASH [--direction up\|down\|both]` | walk the full ancestor/descendant tree |
 | `query [--model --backend --seed --prompt-contains --media-type --since --until --limit -v]` | filter assets |
-| `export-usd OUT [--root]` | write the registry to a `.usda` stage |
+| `export-usd OUT [--root]` | write the registry to a `.usda` stage (version sets become variantSets) |
+| `version set SET VERSION ASSET` | record an asset as a named version of a deliverable |
+| `version list` | list all version sets |
 | `stats` | counts by media type, metadata source, model, and C2PA claim generator |
 | `browse [--port --no-open --thumb-cache]` | local asset browser on `127.0.0.1` (no auth) |
 | `demo [--dir --port --no-serve]` | build a throwaway registry of generated placeholder art and browse it |
@@ -577,7 +599,7 @@ Hashes may be given as any unambiguous prefix of 6+ characters.
 
 ## Tests
 
-134 tests, covering the logic that is actually load-bearing:
+144 tests, covering the logic that is actually load-bearing:
 
 - hashing against `hashlib` ground truth, including a multi-chunk file
 - idempotency, same-bytes-different-path, prefix resolution, ambiguity

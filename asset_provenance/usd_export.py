@@ -21,7 +21,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from pxr import Sdf, Usd
+from pxr import Sdf, Tf, Usd
 
 from asset_provenance.models import Asset
 from asset_provenance.registry import Registry
@@ -155,8 +155,67 @@ def export_stage(registry: Registry, out_path: Path, root: str = DEFAULT_ROOT) -
             {e.parent_hash: e.transform for e in edges},
         )
 
+    # Version sets, if any, become USD variantSets: one prim per set under
+    # `{root}/versions`, each carrying a variantSet named "version" whose
+    # variants point at the asset prims. Selecting a variant in usdview (or by
+    # SetVariantSelection) answers "which take is this deliverable currently
+    # on" with native USD machinery instead of a convention. A registry with no
+    # version sets skips this block entirely, so its stage is byte-identical to
+    # what pre-version exports produced.
+    version_sets = registry.version_sets()
+    if version_sets:
+        versions_root = stage.DefinePrim(f"{root}/versions", "Scope")
+        for set_name, members in version_sets.items():
+            set_prim = stage.DefinePrim(
+                versions_root.GetPath().AppendChild(Tf.MakeValidIdentifier(set_name)), "Scope"
+            )
+            set_prim.SetCustomDataByKey("versionSetName", set_name)
+            vset = set_prim.GetVariantSets().AddVariantSet("version")
+            for version_name, asset_hash in members.items():
+                variant = Tf.MakeValidIdentifier(version_name)
+                vset.AddVariant(variant)
+                vset.SetVariantSelection(variant)
+                with vset.GetVariantEditContext():
+                    rel = set_prim.CreateRelationship("provenance:asset")
+                    rel.SetTargets([Sdf.Path(prim_path(asset_hash, root))])
+                    attr = set_prim.CreateAttribute(
+                        "provenance:versionHash", Sdf.ValueTypeNames.String
+                    )
+                    attr.Set(asset_hash)
+            # Deterministic final selection: the last version name in sorted
+            # order, which for v1/v2/v3-style names is the newest.
+            vset.SetVariantSelection(Tf.MakeValidIdentifier(sorted(members)[-1]))
+
     stage.GetRootLayer().Save()
     return out_path
+
+
+def read_version_sets(path: Path, root: str = DEFAULT_ROOT) -> dict[str, dict[str, str]]:
+    """Read version sets back from a stage: ``{set_name: {variant: asset_hash}}``.
+
+    Walks every variant of every set prim by selecting it and reading the
+    composed ``provenance:versionHash``, which is exactly what a consumer
+    switching takes would see.
+    """
+    stage = Usd.Stage.Open(str(path))
+    if stage is None:
+        raise ValueError(f"could not open USD stage: {path}")
+    out: dict[str, dict[str, str]] = {}
+    versions_root = stage.GetPrimAtPath(f"{root}/versions")
+    if not versions_root:
+        return out
+    for prim in versions_root.GetChildren():
+        set_name = str(prim.GetCustomDataByKey("versionSetName") or prim.GetName())
+        vset = prim.GetVariantSets().GetVariantSet("version")
+        members: dict[str, str] = {}
+        for variant in vset.GetVariantNames():
+            vset.SetVariantSelection(variant)
+            attr = prim.GetAttribute("provenance:versionHash")
+            value = attr.Get() if attr else None
+            if value is not None:
+                members[variant] = str(value)
+        out[set_name] = members
+    return out
 
 
 def read_stage(path: Path, root: str = DEFAULT_ROOT) -> dict[str, dict[str, Any]]:

@@ -163,3 +163,58 @@ def test_custom_root_prim_is_honoured(populated, tmp_path: Path) -> None:
     records = read_stage(out, root="/Show/Assets")
     assert src in records
     assert records[src]["customData"]["hash"] == src
+
+
+class TestVersionVariantSets:
+    def test_round_trip(self, populated, tmp_path: Path) -> None:
+        reg, _src, up, final = populated
+        reg.set_version("alley_shot", "v1", up)
+        reg.set_version("alley_shot", "v2", final)
+        out = export_stage(reg, tmp_path / "stage.usda")
+
+        from asset_provenance.usd_export import read_version_sets
+
+        sets = read_version_sets(out)
+        assert sets == {"alley_shot": {"v1": up, "v2": final}}
+
+    def test_variant_relationship_targets_asset_prim(self, populated, tmp_path: Path) -> None:
+        reg, _src, up, _final = populated
+        reg.set_version("alley_shot", "v1", up)
+        out = export_stage(reg, tmp_path / "stage.usda")
+
+        stage = pxr_usd.Stage.Open(str(out))
+        prim = stage.GetPrimAtPath("/Provenance/versions/alley_shot")
+        assert prim
+        vset = prim.GetVariantSets().GetVariantSet("version")
+        assert vset.GetVariantNames() == ["v1"]
+        rel = prim.GetRelationship("provenance:asset")
+        assert [str(t) for t in rel.GetTargets()] == [prim_path(up)]
+
+    def test_default_selection_is_last_sorted_version(self, populated, tmp_path: Path) -> None:
+        reg, _src, up, final = populated
+        reg.set_version("alley_shot", "v2", final)
+        reg.set_version("alley_shot", "v1", up)
+        out = export_stage(reg, tmp_path / "stage.usda")
+
+        stage = pxr_usd.Stage.Open(str(out))
+        prim = stage.GetPrimAtPath("/Provenance/versions/alley_shot")
+        vset = prim.GetVariantSets().GetVariantSet("version")
+        assert vset.GetVariantSelection() == "v2"
+
+    def test_no_versions_means_no_versions_prim(self, populated, tmp_path: Path) -> None:
+        reg, *_ = populated
+        out = export_stage(reg, tmp_path / "stage.usda")
+        stage = pxr_usd.Stage.Open(str(out))
+        assert not stage.GetPrimAtPath("/Provenance/versions")
+
+    def test_no_versions_export_is_deterministic(self, populated, tmp_path: Path) -> None:
+        reg, *_ = populated
+        a = export_stage(reg, tmp_path / "a.usda").read_bytes()
+        b = export_stage(reg, tmp_path / "b.usda").read_bytes()
+        assert a == b
+
+    def test_read_stage_ignores_version_prims(self, populated, tmp_path: Path) -> None:
+        reg, src, up, final = populated
+        reg.set_version("alley_shot", "v1", up)
+        out = export_stage(reg, tmp_path / "stage.usda")
+        assert set(read_stage(out)) == {src, up, final}

@@ -160,3 +160,36 @@ def test_prompt_filter_is_parameterised_not_interpolated(reg: Registry, media) -
     # A classic injection payload must be treated as a literal substring.
     assert reg.query(prompt_contains="' OR 1=1 --") == []
     assert reg.counts()["assets"] == 1
+
+
+class TestVersionSets:
+    def test_set_and_list(self, reg, media) -> None:
+        a = reg.register(media("a.png")).hash
+        b = reg.register(media("b.png")).hash
+        reg.set_version("shot", "v1", a)
+        reg.set_version("shot", "v2", b)
+        assert reg.version_sets() == {"shot": {"v1": a, "v2": b}}
+
+    def test_repointing_a_slot_updates(self, reg, media) -> None:
+        a = reg.register(media("a.png")).hash
+        b = reg.register(media("b.png")).hash
+        reg.set_version("shot", "v1", a)
+        reg.set_version("shot", "v1", b)
+        assert reg.version_sets() == {"shot": {"v1": b}}
+
+    def test_blank_names_rejected(self, reg, media) -> None:
+        a = reg.register(media("a.png")).hash
+        import pytest as _pytest
+
+        with _pytest.raises(ValueError):
+            reg.set_version("", "v1", a)
+        with _pytest.raises(ValueError):
+            reg.set_version("shot", "  ", a)
+
+    def test_unknown_asset_rejected(self, reg) -> None:
+        import pytest as _pytest
+
+        from asset_provenance.errors import UnknownAssetError
+
+        with _pytest.raises(UnknownAssetError):
+            reg.set_version("shot", "v1", "deadbeef")

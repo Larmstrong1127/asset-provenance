@@ -97,6 +97,26 @@ def cmd_derive(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_version_set(args: argparse.Namespace) -> int:
+    with Registry.open(args.db) as reg:
+        reg.set_version(args.set, args.version, args.asset)
+    print(f"{args.set} @ {args.version} -> {args.asset[:12]}")
+    return 0
+
+
+def cmd_version_list(args: argparse.Namespace) -> int:
+    with Registry.open(args.db) as reg:
+        sets = reg.version_sets()
+    if not sets:
+        print("no version sets recorded")
+        return 0
+    for set_name, members in sets.items():
+        print(set_name)
+        for version_name, asset_hash in members.items():
+            print(f"  {version_name:<12} {asset_hash[:16]}")
+    return 0
+
+
 def _print_c2pa(asset: Asset) -> None:
     """Content Credentials block, phrased so it cannot be read as a verification."""
     if asset.c2pa_present is None:
@@ -384,6 +404,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_der.add_argument("child")
     p_der.add_argument("--transform", required=True, help="e.g. upscale:RealESRGAN-x2")
     p_der.set_defaults(func=cmd_derive)
+
+    p_vset = sub.add_parser("version", help="group assets as versions of one deliverable")
+    vsub = p_vset.add_subparsers(dest="version_command", required=True)
+    p_vs = vsub.add_parser("set", help="record ASSET as VERSION of SET")
+    p_vs.add_argument("set")
+    p_vs.add_argument("version")
+    p_vs.add_argument("asset")
+    p_vs.set_defaults(func=cmd_version_set)
+    p_vl = vsub.add_parser("list", help="list all version sets")
+    p_vl.set_defaults(func=cmd_version_list)
 
     p_show = sub.add_parser("show", help="show one asset and its immediate edges")
     p_show.add_argument("hash")

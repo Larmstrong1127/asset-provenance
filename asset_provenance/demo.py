@@ -166,6 +166,22 @@ def build(root: Path) -> DemoResult:
         for parent in finals[:3]:
             link(parent, composite.hash, "composite:demo-layer")
 
+        # A second take of the composite, grouped with the first as a version
+        # set so `apr export-usd` has a variantSet to emit.
+        composite_v2 = registry.register(
+            write_png(media / "99_composite_v2.png", (24, 16, 20), (240, 232, 236)),
+            GenerationMeta(
+                backend="demo-compositor",
+                created_at="2026-03-07T15:00:00+00:00",
+                extra={"stage": "composite"},
+            ),
+            metadata_source="demo:composite",
+        ).asset
+        for parent in finals[:3]:
+            link(parent, composite_v2.hash, "composite:demo-layer")
+        registry.set_version("demo_composite", "v1", composite.hash)
+        registry.set_version("demo_composite", "v2", composite_v2.hash)
+
         counts = registry.counts()
     finally:
         registry.close()

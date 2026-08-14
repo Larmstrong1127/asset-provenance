@@ -269,6 +269,41 @@ class Registry:
             parent_hash=parent, child_hash=child, transform=transform, recorded_at=recorded_at
         )
 
+    # ---------------------------------------------------------------- versions
+
+    def set_version(self, set_name: str, version_name: str, asset_ref: str) -> None:
+        """Record ``asset`` as version ``version_name`` of the set ``set_name``.
+
+        Re-pointing an existing (set, version) slot at a different asset is an
+        update, not an error: a re-render replaces the take it re-rendered.
+        """
+        set_name = set_name.strip()
+        version_name = version_name.strip()
+        if not set_name or not version_name:
+            raise ValueError("set and version names must be non-empty labels")
+        asset_hash = self.resolve(asset_ref)
+        self._conn.execute(
+            """
+            INSERT INTO version_sets (set_name, version_name, asset_hash, recorded_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(set_name, version_name) DO UPDATE
+                SET asset_hash = excluded.asset_hash, recorded_at = excluded.recorded_at
+            """,
+            (set_name, version_name, asset_hash, _utcnow()),
+        )
+        self._conn.commit()
+
+    def version_sets(self) -> dict[str, dict[str, str]]:
+        """All version sets, as ``{set_name: {version_name: asset_hash}}``."""
+        out: dict[str, dict[str, str]] = {}
+        rows = self._conn.execute(
+            "SELECT set_name, version_name, asset_hash FROM version_sets "
+            "ORDER BY set_name, version_name"
+        ).fetchall()
+        for set_name, version_name, asset_hash in rows:
+            out.setdefault(str(set_name), {})[str(version_name)] = str(asset_hash)
+        return out
+
     def parents(self, asset_hash: str) -> list[Derivation]:
         """Immediate inbound edges of an asset."""
         rows = self._conn.execute(
