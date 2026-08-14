@@ -29,6 +29,8 @@ into a `generate → upscale → encode → composite` lineage, and opens the br
 on it. Nothing in the demo comes from any real pipeline; the images are gradient
 PNGs written on the fly with `zlib` and `struct`.
 
+![Browsing the demo registry: filtering the grid, opening an asset, and walking its lineage graph](docs/browse-demo.gif)
+
 ![The asset browser: thumbnail grid, filters, and a detail panel that badges every unknown field](docs/browse-grid.png)
 
 Every field the pipeline did not record is drawn as an explicit `UNKNOWN` badge
