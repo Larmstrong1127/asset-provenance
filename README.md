@@ -479,6 +479,10 @@ themselves are the ones already published; for the 1,741 that cannot, an
 external registry keyed on content hash is the only record there is. Neither
 mechanism makes the other redundant.
 
+**Read the write-up:** [I measured C2PA coverage on 1,791 AI-generated assets. It was
+2.8% — and that's not a C2PA
+failure.](https://larmstrong1127.github.io/writing/c2pa-coverage.html)
+
 **Every manifest is signed, and none of them are validated here.** All 50 carry
 a claim-signature box. This project reports that the box exists and stops. It
 does not check the signature, and it does not read the certificate — so it
